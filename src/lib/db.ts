@@ -10,12 +10,12 @@ export const db = mysql.createPool({
 
 export async function searchPeserta(
   keyword: string,
-  sumber: "Mumi" | "Caberawit",
+  sumber: "mumi" | "caberawit",
 ) {
-  const table = sumber === "Mumi" ? "Mumi" : "Caberawit";
+  const table = sumber === "mumi" ? "Mumi" : "Caberawit";
 
   const [rows] = await db.execute(
-    `SELECT nama FROM ${table} WHERE nama LIKE ? LIMIT 20`,
+    `SELECT nama FROM \`${table}\` WHERE nama LIKE ? LIMIT 20`,
     [`%${keyword}%`],
   );
 
