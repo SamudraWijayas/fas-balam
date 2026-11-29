@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { lomba } from "@/lib/lomba";
 import { listkategori } from "@/lib/kategori";
 import { listDesa } from "@/lib/desa";
@@ -22,21 +22,32 @@ export default function PendaftaranPage() {
   const [desa, setDesa] = useState("");
 
   const [loading, setLoading] = useState(false);
+  const [mencari, setMencari] = useState(false);
+  const [errorCari, setErrorCari] = useState("");
   const [pesan, setPesan] = useState("");
+
+  const requestId = useRef(0);
 
   async function cariNama(value: string) {
     setKeyword(value);
     setPeserta(null);
     setPesan("");
+    setErrorCari("");
+
+    const currentRequest = ++requestId.current;
 
     if (value.trim().length < 2) {
       setHasil([]);
+      setMencari(false);
       return;
     }
 
+    setMencari(true);
+    setHasil([]);
+
     try {
       const response = await fetch(
-        `/api/cari-peserta?q=${encodeURIComponent(value)}`,
+        `/api/cari-peserta?q=${encodeURIComponent(value.trim())}`,
       );
 
       const result = await response.json();
@@ -45,10 +56,18 @@ export default function PendaftaranPage() {
         throw new Error(result.message || "Gagal mencari peserta");
       }
 
+      if (currentRequest !== requestId.current) return;
+
       setHasil(result.data || []);
     } catch {
+      if (currentRequest !== requestId.current) return;
+
       setHasil([]);
-      setPesan("Gagal mencari nama peserta");
+      setErrorCari("Gagal mencari nama peserta. Silakan coba lagi.");
+    } finally {
+      if (currentRequest === requestId.current) {
+        setMencari(false);
+      }
     }
   }
 
@@ -96,10 +115,13 @@ export default function PendaftaranPage() {
       setKeyword("");
       setPeserta(null);
       setHasil([]);
+      setMencari(false);
+      setErrorCari("");
       setNamaLomba("");
       setNamaOfisial("");
       setKategori("");
       setDesa("");
+      requestId.current++;
     } catch (error) {
       setPesan(error instanceof Error ? error.message : "Terjadi kesalahan");
     } finally {
@@ -112,10 +134,11 @@ export default function PendaftaranPage() {
 
   const labelClass = "mb-2 block text-sm font-semibold text-slate-700";
 
+  const tampilkanDropdown = !peserta && keyword.trim().length >= 2;
+
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 sm:py-12">
       <div className="mx-auto max-w-2xl">
-        {/* Header */}
         {/* Header */}
         <div className="mb-8">
           <div className="flex items-center gap-4">
@@ -183,28 +206,52 @@ export default function PendaftaranPage() {
                   className={inputClass}
                 />
 
-                {hasil.length > 0 && !peserta && (
-                  <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
-                    {hasil.map((item, index) => (
-                      <button
-                        type="button"
-                        key={`${item.sumber}-${item.nama}-${index}`}
-                        onClick={() => {
-                          setPeserta(item);
-                          setKeyword(item.nama);
-                          setHasil([]);
-                        }}
-                        className="flex w-full items-center justify-between rounded-lg px-4 py-3 text-left transition hover:bg-amber-50"
-                      >
-                        <span className="text-sm font-semibold text-slate-800">
-                          {item.nama}
-                        </span>
+                {/* Dropdown pencarian */}
+                {tampilkanDropdown && (
+                  <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                    {mencari ? (
+                      <div className="flex items-center justify-center gap-3 px-4 py-5 text-sm text-slate-500">
+                        <span className="h-5 w-5 animate-spin rounded-full border-2 border-amber-500/30 border-t-amber-500" />
+                        Sedang mencari peserta...
+                      </div>
+                    ) : errorCari ? (
+                      <div className="px-4 py-5 text-center text-sm text-red-500">
+                        {errorCari}
+                      </div>
+                    ) : hasil.length === 0 ? (
+                      <div className="px-4 py-5 text-center">
+                        <p className="text-sm font-semibold text-slate-700">
+                          Peserta tidak ditemukan
+                        </p>
+                        <p className="mt-1 text-xs text-slate-400">
+                          Coba periksa kembali nama yang kamu masukkan.
+                        </p>
+                      </div>
+                    ) : (
+                      hasil.map((item, index) => (
+                        <button
+                          type="button"
+                          key={`${item.sumber}-${item.nama}-${index}`}
+                          onClick={() => {
+                            requestId.current++;
+                            setMencari(false);
+                            setPeserta(item);
+                            setKeyword(item.nama);
+                            setHasil([]);
+                            setErrorCari("");
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg px-4 py-3 text-left transition hover:bg-amber-50"
+                        >
+                          <span className="text-sm font-semibold text-slate-800">
+                            {item.nama}
+                          </span>
 
-                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                          {item.sumber}
-                        </span>
-                      </button>
-                    ))}
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                            {item.sumber}
+                          </span>
+                        </button>
+                      ))
+                    )}
                   </div>
                 )}
               </div>
@@ -236,7 +283,7 @@ export default function PendaftaranPage() {
             {/* Ofisial */}
             <div>
               <label className={labelClass}>
-                Nama Ofisial <span className="text-red-500">*</span>
+                Nama official <span className="text-red-500">*</span>
               </label>
 
               <input
@@ -250,7 +297,7 @@ export default function PendaftaranPage() {
             {/* Lomba */}
             <div>
               <label className={labelClass}>
-                Lomba <span className="text-red-500">*</span>
+                Cabang Festival <span className="text-red-500">*</span>
               </label>
 
               <select
@@ -258,7 +305,7 @@ export default function PendaftaranPage() {
                 onChange={(e) => setNamaLomba(e.target.value)}
                 className={inputClass}
               >
-                <option value="">Pilih jenis lomba</option>
+                <option value="">Pilih cabang festival</option>
                 {lomba.map((item) => (
                   <option key={item} value={item}>
                     {item}
