@@ -1,0 +1,16 @@
+export const listDesa = [
+  "Tanjung Karang 1",
+  "Tanjung Karang 2",
+  "Tanjung Karang 3",
+  "Tanjung Karang 4",
+  "Tanjung Karang 5",
+  "Panjang",
+  "Sukarame",
+  "Kemiling",
+  "Gedong Tataan",
+  "Tanjung Bintang",
+  "Serbajadi Barat",
+  "Serbajadi Timur",
+  "Margodadi",
+  "Hajimena",
+];
