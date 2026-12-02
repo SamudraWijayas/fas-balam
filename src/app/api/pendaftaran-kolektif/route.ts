@@ -1,11 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appendRows, readSheet } from "@/lib/google-sheets";
 
+type AnggotaInput = {
+  nama: string;
+  sumber?: string;
+  foto?: string;
+};
+
 type PesertaInput = {
   nama: string;
+  sumber?: string;
+  foto?: string;
   lomba: string;
   kategori: string;
-  anggota?: string[];
+  anggota?: AnggotaInput[];
 };
 
 type BodyInput = {
@@ -15,7 +23,7 @@ type BodyInput = {
   peserta: PesertaInput[];
 };
 
-const SHEET_RANGE = "Pendaftaran!A:K";
+const SHEET_RANGE = "Pendaftaran!A:L";
 
 function normalize(value: unknown) {
   return String(value ?? "")
@@ -25,7 +33,6 @@ function normalize(value: unknown) {
 }
 
 function getSumber(kategori: string) {
-  // Mapping internal, tidak ditampilkan kepada pengisi formulir.
   return kategori.toLowerCase().includes("caberawit") ? "Caberawit" : "Mumi";
 }
 
@@ -70,17 +77,28 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const foto = String(item.foto ?? "").trim();
+
       pesertaValid.push({
         nama,
         lomba,
         kategori,
+        sumber: String(item.sumber || getSumber(kategori)).trim(),
+        foto,
         anggota: Array.isArray(item.anggota)
-          ? item.anggota.map((name) => String(name).trim()).filter(Boolean)
+          ? item.anggota
+              .filter((member) => member && typeof member === "object")
+              .map((member) => ({
+                nama: String(member.nama ?? "").trim(),
+                sumber: String(member.sumber ?? "").trim(),
+                foto: String(member.foto ?? "").trim(),
+              }))
+              .filter((member) => member.nama)
           : [],
       });
     }
 
-    // Cegah nama yang sama mendaftar cabang yang sama dalam satu submit
+    // Cegah nama yang sama mendaftar cabang yang sama
     const submittedKeys = new Set<string>();
 
     for (const item of pesertaValid) {
@@ -100,7 +118,6 @@ export async function POST(req: NextRequest) {
 
     // Cek data pendaftaran yang sudah ada di Sheet
     const rows = await readSheet(SHEET_RANGE);
-
     const existing = rows.slice(1);
 
     const duplicate = pesertaValid.find((item) =>
@@ -125,17 +142,21 @@ export async function POST(req: NextRequest) {
 
     const newRows = pesertaValid.map((item) => {
       const id = crypto.randomUUID();
-      const sumber = getSumber(item.kategori);
 
-      // Anggota Video Moment disimpan pada kolom catatan.
+      // Anggota Video Moment disimpan di catatan,
+      // termasuk URL foto setiap anggota.
       const catatan = item.anggota?.length
-        ? `Anggota Tim: ${item.anggota.join(", ")}`
+        ? `Anggota Tim: ${item.anggota
+            .map((member) => {
+              return `${member.nama} (${member.sumber || "-"}) - ${member.foto || "Tidak ada foto"}`;
+            })
+            .join("; ")}`
         : "";
 
       return [
         id,
         item.nama,
-        sumber,
+        item.sumber || getSumber(item.kategori),
         item.lomba,
         namaOfisial,
         item.kategori,
@@ -143,6 +164,7 @@ export async function POST(req: NextRequest) {
         waktu,
         "Terdaftar",
         catatan,
+        item.foto || "",
         whatsapp,
       ];
     });
@@ -160,6 +182,7 @@ export async function POST(req: NextRequest) {
             nama: item.nama,
             lomba: item.lomba,
             kategori: item.kategori,
+            foto: item.foto,
           })),
         },
       },

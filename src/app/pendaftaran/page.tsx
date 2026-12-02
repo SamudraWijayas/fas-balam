@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import Image from "next/image";
 import {
   ArrowLeft,
   ArrowRight,
@@ -23,6 +24,7 @@ import { listDesa } from "@/lib/desa";
 type Peserta = {
   nama: string;
   sumber: string;
+  foto: string | null;
 };
 
 type SelectedPeserta = Peserta | null;
@@ -217,10 +219,21 @@ function SearchPeserta({
   return (
     <div className="relative">
       {value ? (
-        <div className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-100 text-green-700">
-            <Check size={17} />
-          </div>
+        <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-3">
+          {value.foto ? (
+            <Image
+              src={value.foto}
+              alt={value.nama}
+              width={48}
+              height={48}
+              unoptimized
+              className="h-12 w-12 shrink-0 rounded-full border border-green-200 object-cover"
+            />
+          ) : (
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-green-100 font-bold text-green-700">
+              {value.nama.charAt(0).toUpperCase()}
+            </div>
+          )}
 
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-semibold text-green-700">
@@ -270,7 +283,7 @@ function SearchPeserta({
           </div>
 
           {tampilkanDropdown && (
-            <div className="absolute left-0 right-0 top-full z-[100] mt-2 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+            <div className="absolute left-0 right-0 top-full z-100 mt-2 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
               {mencari ? (
                 <div className="flex items-center justify-center gap-3 px-4 py-5 text-sm text-slate-500">
                   <span className="h-5 w-5 animate-spin rounded-full border-2 border-green-500/30 border-t-green-600" />
@@ -295,15 +308,29 @@ function SearchPeserta({
                     type="button"
                     key={`${item.sumber}-${item.nama}-${index}`}
                     onClick={() => pilihPeserta(item)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-green-50"
+                    className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-green-50"
                   >
-                    <span className="min-w-0 text-sm font-semibold text-slate-800">
-                      {item.nama}
-                    </span>
+                    {item.foto ? (
+                      <Image
+                        src={item.foto}
+                        alt={item.nama}
+                        width={44}
+                        height={44}
+                        unoptimized
+                        className="h-11 w-11 shrink-0 rounded-full border border-slate-200 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-green-100 text-sm font-bold text-green-700">
+                        {item.nama.charAt(0).toUpperCase()}
+                      </div>
+                    )}
 
-                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                      {item.sumber}
-                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-800">
+                        {item.nama}
+                      </p>
+                      <p className="text-xs text-slate-500">{item.sumber}</p>
+                    </div>
                   </button>
                 ))
               )}
@@ -520,9 +547,14 @@ export default function PendaftaranPage() {
               kategori: category.title,
               nama: ketua.nama,
               sumber: ketua.sumber,
+              foto: ketua.foto || "",
               anggota: videoMembers
                 .filter((item): item is Peserta => item !== null)
-                .map((item) => item.nama),
+                .map((item) => ({
+                  nama: item.nama,
+                  sumber: item.sumber,
+                  foto: item.foto || "",
+                })),
             },
           ];
         }
@@ -534,6 +566,7 @@ export default function PendaftaranPage() {
             kategori: category.title,
             nama: item.nama,
             sumber: item.sumber,
+            foto: item.foto || "",
           }));
       }),
     );
@@ -742,7 +775,7 @@ export default function PendaftaranPage() {
     <main className="min-h-screen bg-[#f4f8f5] pb-32">
       <div className="mx-auto max-w-xl overflow-hidden bg-white shadow-sm sm:my-5 sm:rounded-2xl">
         {/* HERO */}
-        <header className="relative overflow-hidden border-b-8 border-yellow-400 bg-gradient-to-br from-green-50 via-white to-sky-50 px-5 py-6">
+        <header className="relative overflow-hidden border-b-8 border-yellow-400 bg-linear-to-br from-green-50 via-white to-sky-50 px-5 py-6">
           <div className="flex items-center gap-3">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-[3px] border-yellow-400 bg-white text-2xl">
               🌙
@@ -786,7 +819,7 @@ export default function PendaftaranPage() {
 
         {/* STEPPER */}
         <div className="relative flex justify-between px-5 py-5">
-          <div className="absolute left-[22%] right-[22%] top-[37px] h-[3px] bg-slate-200" />
+          <div className="absolute left-[22%] right-[22%] top-9.25 h-0.75 bg-slate-200" />
 
           {["Identitas Desa", "Data Peserta", "Konfirmasi"].map(
             (label, index) => {

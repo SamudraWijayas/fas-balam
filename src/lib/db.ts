@@ -15,9 +15,9 @@ export async function searchPeserta(
   const table = sumber === "mumi" ? "Mumi" : "Caberawit";
 
   const [rows] = await db.execute(
-    `SELECT nama FROM \`${table}\` WHERE nama LIKE ? LIMIT 20`,
+    `SELECT nama, foto FROM \`${table}\` WHERE nama LIKE ? LIMIT 20`,
     [`%${keyword}%`],
   );
 
-  return rows as { nama: string }[];
+  return rows as { nama: string; foto: string | null }[];
 }

@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { connection } from "next/server";
 import { searchPeserta } from "@/lib/db";
 
 export async function GET(req: NextRequest) {
+  await connection();
+
   try {
     const keyword = req.nextUrl.searchParams.get("q")?.trim() || "";
 
@@ -17,10 +20,12 @@ export async function GET(req: NextRequest) {
     const data = [
       ...mumi.map((item) => ({
         nama: item.nama,
+        foto: item.foto,
         sumber: "Mumi",
       })),
       ...caberawit.map((item) => ({
         nama: item.nama,
+        foto: item.foto,
         sumber: "Caberawit",
       })),
     ];

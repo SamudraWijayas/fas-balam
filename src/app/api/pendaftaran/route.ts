@@ -8,6 +8,7 @@ export async function POST(req: NextRequest) {
 
     const nama = String(body.nama || "").trim();
     const sumber = String(body.sumber || "").trim();
+    const foto = String(body.foto || "").trim();
     const namaLomba = String(body.lomba || "").trim();
     const namaOfisial = String(body.namaOfisial || "").trim();
     const kategori = String(body.kategori || "").trim();
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rows = await readSheet("Pendaftaran!A:J");
+    const rows = await readSheet("Pendaftaran!A:K");
 
     // Cegah peserta mendaftar lomba yang sama dua kali.
     const duplicate = rows
@@ -55,7 +56,7 @@ export async function POST(req: NextRequest) {
 
     const id = crypto.randomUUID();
 
-    await appendRows("Pendaftaran!A:J", [
+    await appendRows("Pendaftaran!A:K", [
       [
         id,
         nama,
@@ -67,6 +68,7 @@ export async function POST(req: NextRequest) {
         new Date().toISOString(),
         "Terdaftar",
         "",
+        foto,
       ],
     ]);
 
@@ -85,7 +87,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET() {
   try {
-    const rows = await readSheet("Pendaftaran!A:J");
+    const rows = await readSheet("Pendaftaran!A:K");
 
     return NextResponse.json({
       data: rows.slice(1).map((row) => ({
@@ -99,6 +101,7 @@ export async function GET() {
         waktu: row[7] || "",
         status: row[8] || "",
         catatan: row[9] || "",
+        foto: row[10] || "",
       })),
     });
   } catch (error) {
