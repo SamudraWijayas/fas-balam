@@ -10,12 +10,14 @@ import {
   ChevronUp,
   ClipboardList,
   Loader2,
+  RotateCcw,
   Send,
   Users,
   X,
   Search,
 } from "lucide-react";
 import { listDesa } from "@/lib/desa";
+import { usePersistentForm } from "@/hooks/usePersistentForm";
 
 /* =========================
    TYPES
@@ -124,12 +126,41 @@ const categories: Category[] = [
 
 const initialParticipants: ParticipantData = Object.fromEntries(
   categories.flatMap((category) =>
-    category.branches.map((branch) => [
-      branch.id,
-      Array(branch.type === "max" ? 1 : branch.quota).fill(null),
-    ]),
+    category.branches.flatMap((branch) => {
+      if (branch.type === "rank") {
+        return [
+          [`${branch.id}-putra`, [null]],
+          [`${branch.id}-putri`, [null]],
+        ];
+      }
+
+      return [
+        [
+          branch.id,
+          Array(branch.type === "max" ? 1 : branch.quota).fill(null),
+        ],
+      ];
+    }),
   ),
 );
+
+type RegistrationDraft = {
+  form: FormData;
+  participants: ParticipantData;
+  videoMembers: SelectedPeserta[];
+  declaration: boolean;
+};
+
+const initialDraft: RegistrationDraft = {
+  form: {
+    desa: "",
+    official: "",
+    phone: "",
+  },
+  participants: initialParticipants,
+  videoMembers: [],
+  declaration: false,
+};
 
 const inputClass =
   "w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-green-600 focus:ring-4 focus:ring-green-600/10";
@@ -267,19 +298,33 @@ function SearchPeserta({
         </div>
       ) : (
         <>
-          <div className="relative">
-            <Search
-              size={16}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search
+                size={16}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
 
-            <input
-              value={keyword}
-              onChange={(e) => cariNama(e.target.value)}
-              placeholder={placeholder}
-              autoComplete="off"
-              className={`${inputClass} pl-9`}
-            />
+              <input
+                value={keyword}
+                onChange={(e) => cariNama(e.target.value)}
+                placeholder={placeholder}
+                autoComplete="off"
+                className={`${inputClass} pl-9`}
+              />
+            </div>
+
+            {onRemove && (
+              <button
+                type="button"
+                onClick={onRemove}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-500 transition hover:bg-red-100"
+                title="Hapus kolom"
+                aria-label="Hapus kolom"
+              >
+                <X size={16} />
+              </button>
+            )}
           </div>
 
           {tampilkanDropdown && (
@@ -353,35 +398,53 @@ function SearchPeserta({
 ========================= */
 
 export default function PendaftaranPage() {
-  const [step, setStep] = useState(1);
-
-  const [form, setForm] = useState<FormData>({
-    desa: "",
-    official: "",
-    phone: "",
+  const {
+    data,
+    updateField,
+    step,
+    next,
+    back,
+    hydrated,
+    clearDraft,
+  } = usePersistentForm<RegistrationDraft>({
+    key: "fas-2026-pendaftaran",
+    initialData: initialDraft,
+    initialStep: 1,
+    minStep: 1,
+    maxStep: 3,
+    ttlMs: 24 * 60 * 60 * 1000,
+    debounceMs: 300,
+    storage: "local",
   });
 
-  const [participants, setParticipants] =
-    useState<ParticipantData>(initialParticipants);
-
-  const [videoMembers, setVideoMembers] = useState<SelectedPeserta[]>([]);
+  const { form, participants, videoMembers, declaration } = data;
 
   const [openCategory, setOpenCategory] = useState("paud");
-  const [declaration, setDeclaration] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
+  const [submittedDesa, setSubmittedDesa] = useState("");
 
   /* =========================
      UPDATE PARTICIPANTS
   ========================= */
+
+  function updateFormField<K extends keyof FormData>(
+    field: K,
+    value: FormData[K],
+  ) {
+    updateField("form", (prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+  }
 
   function updateParticipant(
     branchId: string,
     index: number,
     value: SelectedPeserta,
   ) {
-    setParticipants((prev) => ({
+    updateField("participants", (prev) => ({
       ...prev,
       [branchId]: (prev[branchId] || []).map((item, i) =>
         i === index ? value : item,
@@ -389,9 +452,9 @@ export default function PendaftaranPage() {
     }));
   }
 
-  function addParticipant(branchId: string) {
-    setParticipants((prev) => {
-      if ((prev[branchId] || []).length >= 10) return prev;
+  function addParticipant(branchId: string, max = 10) {
+    updateField("participants", (prev) => {
+      if ((prev[branchId] || []).length >= max) return prev;
 
       return {
         ...prev,
@@ -401,24 +464,41 @@ export default function PendaftaranPage() {
   }
 
   function removeParticipant(branchId: string, index: number) {
-    setParticipants((prev) => ({
+    updateField("participants", (prev) => ({
       ...prev,
       [branchId]: (prev[branchId] || []).filter((_, i) => i !== index),
     }));
   }
 
   function addVideoMember() {
-    setVideoMembers((prev) => [...prev, null]);
+    updateField("videoMembers", (prev) => [...prev, null]);
   }
 
   function updateVideoMember(index: number, value: SelectedPeserta) {
-    setVideoMembers((prev) =>
+    updateField("videoMembers", (prev) =>
       prev.map((item, i) => (i === index ? value : item)),
     );
   }
 
   function removeVideoMember(index: number) {
-    setVideoMembers((prev) => prev.filter((_, i) => i !== index));
+    updateField("videoMembers", (prev) => prev.filter((_, i) => i !== index));
+  }
+
+  function handleResetDraft() {
+    if (
+      !window.confirm(
+        "Hapus semua draft dan mulai ulang pendaftaran dari awal?",
+      )
+    ) {
+      return;
+    }
+
+    clearDraft();
+    setOpenCategory("paud");
+    setMessage("");
+    setSuccess(false);
+    setSubmittedDesa("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function totalFilled() {
@@ -475,7 +555,34 @@ export default function PendaftaranPage() {
           continue;
         }
 
-        // Cabang normal dan Rengking 1: semua slot wajib
+        // Rengking 1: minimal 1 putra & 1 putri, slot tambahan opsional (maks 3)
+        if (branch.type === "rank") {
+          const putraFilled = (
+            participants[`${branch.id}-putra`] || []
+          ).filter(Boolean);
+          const putriFilled = (
+            participants[`${branch.id}-putri`] || []
+          ).filter(Boolean);
+
+          if (putraFilled.length === 0) {
+            setOpenCategory(category.id);
+            setMessage(
+              `Pilih minimal 1 peserta Putra pada cabang ${branch.name}.`,
+            );
+            return false;
+          }
+
+          if (putriFilled.length === 0) {
+            setOpenCategory(category.id);
+            setMessage(
+              `Pilih minimal 1 peserta Putri pada cabang ${branch.name}.`,
+            );
+            return false;
+          }
+          continue;
+        }
+
+        // Cabang normal: semua slot wajib
         const missing = selected.some((item) => item === null);
 
         if (missing) {
@@ -500,7 +607,7 @@ export default function PendaftaranPage() {
     if (step === 1) {
       if (!validateStep1()) return;
 
-      setStep(2);
+      next();
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -508,14 +615,14 @@ export default function PendaftaranPage() {
     if (step === 2) {
       if (!validateStep2()) return;
 
-      setStep(3);
+      next();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
 
   function prevStep() {
     setMessage("");
-    setStep((prev) => Math.max(1, prev - 1));
+    back();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -559,6 +666,21 @@ export default function PendaftaranPage() {
           ];
         }
 
+        if (branch.type === "rank") {
+          const putra = participants[`${branch.id}-putra`] || [];
+          const putri = participants[`${branch.id}-putri`] || [];
+
+          return [...putra, ...putri]
+            .filter((item): item is Peserta => item !== null)
+            .map((item) => ({
+              lomba: branch.name,
+              kategori: category.title,
+              nama: item.nama,
+              sumber: item.sumber,
+              foto: item.foto || "",
+            }));
+        }
+
         return selected
           .filter((item): item is Peserta => item !== null)
           .map((item) => ({
@@ -591,9 +713,10 @@ export default function PendaftaranPage() {
         throw new Error(result.message || "Pendaftaran gagal dikirim.");
       }
 
+      setSubmittedDesa(form.desa);
       setSuccess(true);
       setMessage(result.message || "Pendaftaran kolektif berhasil dikirim!");
-      setStep(3);
+      clearDraft();
     } catch (error) {
       setSuccess(false);
       setMessage(
@@ -624,7 +747,7 @@ export default function PendaftaranPage() {
           {branch.type === "max"
             ? "Maksimal 10 orang per desa"
             : branch.type === "rank"
-              ? "6 orang per desa (3 putra + 3 putri)"
+              ? "Maksimal 3 putra + 3 putri per desa"
               : branch.type === "video"
                 ? "1 tim per desa"
                 : `Kuota ${branch.quota} orang per desa`}
@@ -655,57 +778,93 @@ export default function PendaftaranPage() {
                 onClick={() => addParticipant(branch.id)}
                 className="mt-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs font-bold text-green-800 hover:bg-green-100"
               >
-                + Tambah peserta ({names.filter(Boolean).length}/10)
+                + Tambah peserta ({names.length}/10)
               </button>
             )}
           </>
         )}
 
         {/* RENGKING 1 */}
-        {/* RENGKING 1 */}
-        {branch.type === "rank" && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {/* PUTRA */}
-            <div className="rounded-xl bg-blue-50 p-3">
-              <p className="mb-2 text-xs font-bold text-blue-800">
-                Putra (3 orang)
-              </p>
+        {branch.type === "rank" && (() => {
+          const putraKey = `${branch.id}-putra`;
+          const putriKey = `${branch.id}-putri`;
+          const putraNames = participants[putraKey] || [null];
+          const putriNames = participants[putriKey] || [null];
 
-              <div className="space-y-2">
-                {[0, 1, 2].map((index) => (
-                  <SearchPeserta
-                    key={index}
-                    value={names[index] || null}
-                    onSelect={(item) =>
-                      updateParticipant(branch.id, index, item)
-                    }
-                    placeholder={`Cari Putra ${index + 1}`}
-                  />
-                ))}
+          return (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* PUTRA */}
+              <div className="rounded-xl bg-blue-50 p-3">
+                <p className="mb-2 text-xs font-bold text-blue-800">
+                  Putra (Maksimal 3 orang)
+                </p>
+
+                <div className="space-y-2">
+                  {putraNames.map((peserta, index) => (
+                    <SearchPeserta
+                      key={`${putraKey}-${index}`}
+                      value={peserta}
+                      onSelect={(item) =>
+                        updateParticipant(putraKey, index, item)
+                      }
+                      onRemove={
+                        putraNames.length > 1
+                          ? () => removeParticipant(putraKey, index)
+                          : undefined
+                      }
+                      placeholder={`Cari Putra ${index + 1}`}
+                    />
+                  ))}
+                </div>
+
+                {putraNames.length < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => addParticipant(putraKey, 3)}
+                    className="mt-3 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100"
+                  >
+                    + Tambah putra ({putraNames.length}/3)
+                  </button>
+                )}
+              </div>
+
+              {/* PUTRI */}
+              <div className="rounded-xl bg-pink-50 p-3">
+                <p className="mb-2 text-xs font-bold text-pink-800">
+                  Putri (Maksimal 3 orang)
+                </p>
+
+                <div className="space-y-2">
+                  {putriNames.map((peserta, index) => (
+                    <SearchPeserta
+                      key={`${putriKey}-${index}`}
+                      value={peserta}
+                      onSelect={(item) =>
+                        updateParticipant(putriKey, index, item)
+                      }
+                      onRemove={
+                        putriNames.length > 1
+                          ? () => removeParticipant(putriKey, index)
+                          : undefined
+                      }
+                      placeholder={`Cari Putri ${index + 1}`}
+                    />
+                  ))}
+                </div>
+
+                {putriNames.length < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => addParticipant(putriKey, 3)}
+                    className="mt-3 rounded-lg border border-pink-200 bg-white px-3 py-2 text-xs font-bold text-pink-800 hover:bg-pink-100"
+                  >
+                    + Tambah putri ({putriNames.length}/3)
+                  </button>
+                )}
               </div>
             </div>
-
-            {/* PUTRI */}
-            <div className="rounded-xl bg-pink-50 p-3">
-              <p className="mb-2 text-xs font-bold text-pink-800">
-                Putri (3 orang)
-              </p>
-
-              <div className="space-y-2">
-                {[3, 4, 5].map((index) => (
-                  <SearchPeserta
-                    key={index}
-                    value={names[index] || null}
-                    onSelect={(item) =>
-                      updateParticipant(branch.id, index, item)
-                    }
-                    placeholder={`Cari Putri ${index - 2}`}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* VIDEO MOMENT */}
         {branch.type === "video" && (
@@ -824,8 +983,8 @@ export default function PendaftaranPage() {
           {["Identitas Desa", "Data Peserta", "Konfirmasi"].map(
             (label, index) => {
               const number = index + 1;
-              const active = step === number;
-              const done = step > number;
+              const active = !success && step === number;
+              const done = success || step > number;
 
               return (
                 <div
@@ -849,6 +1008,67 @@ export default function PendaftaranPage() {
         </div>
 
         <div className="space-y-4 px-3 pb-5">
+          {!hydrated ? (
+            <section className="overflow-hidden rounded-2xl border border-green-100 p-4 shadow-sm">
+              <div className="space-y-3 animate-pulse">
+                <div className="h-5 w-40 rounded bg-slate-200" />
+                <div className="h-10 w-full rounded-xl bg-slate-100" />
+                <div className="h-10 w-full rounded-xl bg-slate-100" />
+                <div className="h-10 w-full rounded-xl bg-slate-100" />
+              </div>
+            </section>
+          ) : (
+            <>
+              {!success && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleResetDraft}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <RotateCcw size={13} />
+                    Hapus draft / Mulai ulang
+                  </button>
+                </div>
+              )}
+
+              {success ? (
+                <section className="overflow-hidden rounded-2xl border border-green-100 shadow-sm">
+                  <div className="bg-green-700 px-4 py-3 font-extrabold text-white">
+                    3. Pernyataan Pendaftaran
+                  </div>
+                  <div className="p-4">
+                    <div className="rounded-xl border border-green-200 bg-green-50 p-5 text-center">
+                      <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-green-100 text-green-700">
+                        <Check size={28} />
+                      </div>
+
+                      <h3 className="text-lg font-extrabold text-green-900">
+                        Pendaftaran Berhasil!
+                      </h3>
+
+                      <p className="mt-2 text-sm text-green-700">
+                        Data pendaftaran desa {submittedDesa} sudah berhasil
+                        dikirim.
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSuccess(false);
+                          setMessage("");
+                          setSubmittedDesa("");
+                          setOpenCategory("paud");
+                        }}
+                        className="mt-4 inline-flex items-center justify-center rounded-xl bg-green-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-green-800"
+                      >
+                        Buat Pendaftaran Baru
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              ) : (
+                <>
           {/* STEP 1 */}
           {step === 1 && (
             <section className="overflow-hidden rounded-2xl border border-green-100 shadow-sm">
@@ -868,7 +1088,7 @@ export default function PendaftaranPage() {
 
                   <select
                     value={form.desa}
-                    onChange={(e) => setForm({ ...form, desa: e.target.value })}
+                    onChange={(e) => updateFormField("desa", e.target.value)}
                     className={inputClass}
                   >
                     <option value="">Pilih Nama Desa</option>
@@ -889,7 +1109,7 @@ export default function PendaftaranPage() {
                   <input
                     value={form.official}
                     onChange={(e) =>
-                      setForm({ ...form, official: e.target.value })
+                      updateFormField("official", e.target.value)
                     }
                     placeholder="Masukkan nama official atau PJ desa"
                     className={inputClass}
@@ -903,9 +1123,14 @@ export default function PendaftaranPage() {
 
                   <input
                     type="tel"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     value={form.phone}
                     onChange={(e) =>
-                      setForm({ ...form, phone: e.target.value })
+                      updateFormField(
+                        "phone",
+                        e.target.value.replace(/\D/g, ""),
+                      )
                     }
                     placeholder="Contoh: 08xxxxxxxxxx"
                     className={inputClass}
@@ -937,12 +1162,22 @@ export default function PendaftaranPage() {
                 {categories.map((category) => {
                   const isOpen = openCategory === category.id;
 
-                  const filled = category.branches.reduce(
-                    (total, branch) =>
+                  const filled = category.branches.reduce((total, branch) => {
+                    if (branch.type === "rank") {
+                      const putraCount = (
+                        participants[`${branch.id}-putra`] || []
+                      ).filter(Boolean).length;
+                      const putriCount = (
+                        participants[`${branch.id}-putri`] || []
+                      ).filter(Boolean).length;
+                      return total + putraCount + putriCount;
+                    }
+
+                    return (
                       total +
-                      (participants[branch.id] || []).filter(Boolean).length,
-                    0,
-                  );
+                      (participants[branch.id] || []).filter(Boolean).length
+                    );
+                  }, 0);
 
                   const categoryFilled =
                     filled +
@@ -1034,7 +1269,9 @@ export default function PendaftaranPage() {
                         <input
                           type="checkbox"
                           checked={declaration}
-                          onChange={(e) => setDeclaration(e.target.checked)}
+                          onChange={(e) =>
+                            updateField("declaration", e.target.checked)
+                          }
                           className="mt-0.5 accent-green-700"
                         />
                         Data peserta sudah diperiksa oleh Official/PJ Desa.
@@ -1088,6 +1325,32 @@ export default function PendaftaranPage() {
                       <div className="space-y-4">
                         {categories.map((category) => {
                           const rows = category.branches.flatMap((branch) => {
+                            if (branch.type === "rank") {
+                              const putra = (
+                                participants[`${branch.id}-putra`] || []
+                              ).filter(
+                                (item): item is Peserta => item !== null,
+                              );
+                              const putri = (
+                                participants[`${branch.id}-putri`] || []
+                              ).filter(
+                                (item): item is Peserta => item !== null,
+                              );
+
+                              return [
+                                ...putra.map((item) => ({
+                                  lomba: `${branch.name} (Putra)`,
+                                  nama: item.nama,
+                                  sumber: item.sumber,
+                                })),
+                                ...putri.map((item) => ({
+                                  lomba: `${branch.name} (Putri)`,
+                                  nama: item.nama,
+                                  sumber: item.sumber,
+                                })),
+                              ];
+                            }
+
                             const selected = (
                               participants[branch.id] || []
                             ).filter((item): item is Peserta => item !== null);
@@ -1151,6 +1414,10 @@ export default function PendaftaranPage() {
               </div>
             </section>
           )}
+                </>
+              )}
+            </>
+          )}
 
           {/* MESSAGE */}
           {message && (
@@ -1173,7 +1440,7 @@ export default function PendaftaranPage() {
       </div>
 
       {/* BOTTOM ACTIONS */}
-      {!success && (
+      {hydrated && !success && (
         <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-slate-200 bg-white/95 px-3 py-3 pb-[calc(12px+env(safe-area-inset-bottom))] backdrop-blur">
           <div className="mx-auto flex max-w-xl gap-3">
             {step > 1 && (
