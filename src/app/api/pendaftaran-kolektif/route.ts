@@ -92,8 +92,8 @@ export async function POST(req: NextRequest) {
       if (
         !item ||
         typeof item !== "object" ||
-        typeof item.id !== "string" ||
-        !item.id.trim() ||
+        (typeof item.id !== "string" && typeof item.id !== "number") ||
+        !String(item.id).trim() ||
         typeof item.lomba !== "string" ||
         typeof item.kategori !== "string"
       ) {
@@ -112,7 +112,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Ambil identitas peserta langsung dari database.
-    const ids = [...new Set(peserta.map((item) => item.id.trim()))];
+    const ids = [...new Set(peserta.map((item) => String(item.id).trim()))];
 
     if (ids.length !== peserta.length) {
       return NextResponse.json(
@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
 
     // Bangun data berdasarkan database, bukan input frontend.
     const pesertaValid = peserta.map((item) => {
-      const generus = generusMap.get(item.id.trim());
+      const generus = generusMap.get(String(item.id).trim());
 
       if (!generus) {
         throw new Error("Data Generus tidak ditemukan.");
@@ -151,10 +151,11 @@ export async function POST(req: NextRequest) {
               (member) =>
                 member &&
                 typeof member === "object" &&
-                typeof member.id === "string",
+                (typeof member.id === "string" || typeof member.id === "number") &&
+                Boolean(String(member.id).trim()),
             )
             .map((member) => {
-              const anggotaGenerus = generusMap.get(member.id.trim());
+              const anggotaGenerus = generusMap.get(String(member.id).trim());
 
               if (!anggotaGenerus) {
                 throw new Error(

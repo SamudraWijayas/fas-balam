@@ -26,7 +26,12 @@ export async function searchPeserta(keyword: string): Promise<Generus[]> {
     [`%${keyword}%`],
   );
 
-  return rows as Generus[];
+  return (rows as Array<{ id: string | number; nama: string; foto: string | null }>).map(
+    (row) => ({
+      ...row,
+      id: String(row.id),
+    }),
+  );
 }
 
 export async function getGenerusByIds(ids: string[]): Promise<Generus[]> {
@@ -41,5 +46,10 @@ export async function getGenerusByIds(ids: string[]): Promise<Generus[]> {
     ids,
   );
 
-  return rows as Generus[];
+  return (rows as Array<{ id: string | number; nama: string; foto: string | null }>).map(
+    (row) => ({
+      ...row,
+      id: String(row.id),
+    }),
+  );
 }

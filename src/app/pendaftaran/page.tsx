@@ -528,7 +528,12 @@ export default function PendaftaranPage() {
     ];
 
     const adaPesertaTanpaId = semuaPeserta.some(
-      (item) => item !== null && (!item.id || typeof item.id !== "string"),
+      (item) =>
+        item !== null &&
+        (item.id === undefined ||
+          item.id === null ||
+          (typeof item.id !== "string" && typeof item.id !== "number") ||
+          !String(item.id).trim()),
     );
 
     if (adaPesertaTanpaId) {
@@ -659,13 +664,13 @@ export default function PendaftaranPage() {
 
           return [
             {
-              id: ketua.id,
+              id: String(ketua.id).trim(),
               lomba: branch.name,
               kategori: category.title,
               anggota: videoMembers
                 .filter((item): item is Peserta => item !== null)
                 .map((item) => ({
-                  id: item.id,
+                  id: String(item.id).trim(),
                 })),
             },
           ];
@@ -678,7 +683,7 @@ export default function PendaftaranPage() {
           return [...putra, ...putri]
             .filter((item): item is Peserta => item !== null)
             .map((item) => ({
-              id: item.id,
+              id: String(item.id).trim(),
               lomba: branch.name,
               kategori: category.title,
             }));
@@ -687,7 +692,7 @@ export default function PendaftaranPage() {
         return selected
           .filter((item): item is Peserta => item !== null)
           .map((item) => ({
-            id: item.id,
+            id: String(item.id).trim(),
             lomba: branch.name,
             kategori: category.title,
           }));
