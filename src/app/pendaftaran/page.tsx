@@ -20,10 +20,11 @@ import { listDesa } from "@/lib/desa";
 import { usePersistentForm } from "@/hooks/usePersistentForm";
 
 /* =========================
-   TYPES
-========================= */
+    TYPES
+  ========================= */
 
 type Peserta = {
+  id: string;
   nama: string;
   sumber: string;
   foto: string | null;
@@ -53,8 +54,8 @@ type FormData = {
 type ParticipantData = Record<string, SelectedPeserta[]>;
 
 /* =========================
-   KATEGORI LOMBA
-========================= */
+    KATEGORI LOMBA
+  ========================= */
 
 const categories: Category[] = [
   {
@@ -121,8 +122,8 @@ const categories: Category[] = [
 ];
 
 /* =========================
-   INITIAL PARTICIPANTS
-========================= */
+    INITIAL PARTICIPANTS
+  ========================= */
 
 const initialParticipants: ParticipantData = Object.fromEntries(
   categories.flatMap((category) =>
@@ -135,10 +136,7 @@ const initialParticipants: ParticipantData = Object.fromEntries(
       }
 
       return [
-        [
-          branch.id,
-          Array(branch.type === "max" ? 1 : branch.quota).fill(null),
-        ],
+        [branch.id, Array(branch.type === "max" ? 1 : branch.quota).fill(null)],
       ];
     }),
   ),
@@ -166,8 +164,8 @@ const inputClass =
   "w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-green-600 focus:ring-4 focus:ring-green-600/10";
 
 /* =========================
-   SEARCH PARTICIPANT
-========================= */
+    SEARCH PARTICIPANT
+  ========================= */
 
 function SearchPeserta({
   value,
@@ -351,7 +349,7 @@ function SearchPeserta({
                 hasil.map((item, index) => (
                   <button
                     type="button"
-                    key={`${item.sumber}-${item.nama}-${index}`}
+                    key={item.id || `${item.sumber}-${item.nama}-${index}`}
                     onClick={() => pilihPeserta(item)}
                     className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-green-50"
                   >
@@ -394,28 +392,21 @@ function SearchPeserta({
 }
 
 /* =========================
-   MAIN PAGE
-========================= */
+    MAIN PAGE
+  ========================= */
 
 export default function PendaftaranPage() {
-  const {
-    data,
-    updateField,
-    step,
-    next,
-    back,
-    hydrated,
-    clearDraft,
-  } = usePersistentForm<RegistrationDraft>({
-    key: "fas-2026-pendaftaran",
-    initialData: initialDraft,
-    initialStep: 1,
-    minStep: 1,
-    maxStep: 3,
-    ttlMs: 24 * 60 * 60 * 1000,
-    debounceMs: 300,
-    storage: "local",
-  });
+  const { data, updateField, step, next, back, hydrated, clearDraft } =
+    usePersistentForm<RegistrationDraft>({
+      key: "fas-2026-pendaftaran",
+      initialData: initialDraft,
+      initialStep: 1,
+      minStep: 1,
+      maxStep: 3,
+      ttlMs: 24 * 60 * 60 * 1000,
+      debounceMs: 300,
+      storage: "local",
+    });
 
   const { form, participants, videoMembers, declaration } = data;
 
@@ -426,8 +417,8 @@ export default function PendaftaranPage() {
   const [submittedDesa, setSubmittedDesa] = useState("");
 
   /* =========================
-     UPDATE PARTICIPANTS
-  ========================= */
+      UPDATE PARTICIPANTS
+    ========================= */
 
   function updateFormField<K extends keyof FormData>(
     field: K,
@@ -510,8 +501,8 @@ export default function PendaftaranPage() {
   }
 
   /* =========================
-     VALIDATION
-  ========================= */
+      VALIDATION
+    ========================= */
 
   function validateStep1() {
     if (!form.desa) {
@@ -529,6 +520,24 @@ export default function PendaftaranPage() {
   }
 
   function validateStep2() {
+    // Draft lama mungkin masih menyimpan peserta tanpa ID Generus.
+    // Peserta seperti ini harus dipilih ulang dari hasil pencarian.
+    const semuaPeserta = [
+      ...Object.values(participants).flat(),
+      ...videoMembers,
+    ];
+
+    const adaPesertaTanpaId = semuaPeserta.some(
+      (item) => item !== null && (!item.id || typeof item.id !== "string"),
+    );
+
+    if (adaPesertaTanpaId) {
+      setMessage(
+        "Draft peserta masih menggunakan data lama. Silakan pilih ulang peserta yang sudah tersimpan agar ID Generus terbaca.",
+      );
+      return false;
+    }
+
     for (const category of categories) {
       for (const branch of category.branches) {
         const selected = participants[branch.id] || [];
@@ -557,12 +566,12 @@ export default function PendaftaranPage() {
 
         // Rengking 1: minimal 1 putra & 1 putri, slot tambahan opsional (maks 3)
         if (branch.type === "rank") {
-          const putraFilled = (
-            participants[`${branch.id}-putra`] || []
-          ).filter(Boolean);
-          const putriFilled = (
-            participants[`${branch.id}-putri`] || []
-          ).filter(Boolean);
+          const putraFilled = (participants[`${branch.id}-putra`] || []).filter(
+            Boolean,
+          );
+          const putriFilled = (participants[`${branch.id}-putri`] || []).filter(
+            Boolean,
+          );
 
           if (putraFilled.length === 0) {
             setOpenCategory(category.id);
@@ -598,8 +607,8 @@ export default function PendaftaranPage() {
   }
 
   /* =========================
-     NAVIGATION
-  ========================= */
+      NAVIGATION
+    ========================= */
 
   function nextStep() {
     setMessage("");
@@ -627,8 +636,8 @@ export default function PendaftaranPage() {
   }
 
   /* =========================
-     SUBMIT
-  ========================= */
+      SUBMIT
+    ========================= */
 
   async function submitRegistration() {
     if (!declaration) {
@@ -650,17 +659,13 @@ export default function PendaftaranPage() {
 
           return [
             {
+              id: ketua.id,
               lomba: branch.name,
               kategori: category.title,
-              nama: ketua.nama,
-              sumber: ketua.sumber,
-              foto: ketua.foto || "",
               anggota: videoMembers
                 .filter((item): item is Peserta => item !== null)
                 .map((item) => ({
-                  nama: item.nama,
-                  sumber: item.sumber,
-                  foto: item.foto || "",
+                  id: item.id,
                 })),
             },
           ];
@@ -673,22 +678,18 @@ export default function PendaftaranPage() {
           return [...putra, ...putri]
             .filter((item): item is Peserta => item !== null)
             .map((item) => ({
+              id: item.id,
               lomba: branch.name,
               kategori: category.title,
-              nama: item.nama,
-              sumber: item.sumber,
-              foto: item.foto || "",
             }));
         }
 
         return selected
           .filter((item): item is Peserta => item !== null)
           .map((item) => ({
+            id: item.id,
             lomba: branch.name,
             kategori: category.title,
-            nama: item.nama,
-            sumber: item.sumber,
-            foto: item.foto || "",
           }));
       }),
     );
@@ -730,8 +731,8 @@ export default function PendaftaranPage() {
   }
 
   /* =========================
-     RENDER BRANCH
-  ========================= */
+      RENDER BRANCH
+    ========================= */
 
   function renderBranch(branch: Branch, category: Category) {
     const names = participants[branch.id] || [];
@@ -785,86 +786,87 @@ export default function PendaftaranPage() {
         )}
 
         {/* RENGKING 1 */}
-        {branch.type === "rank" && (() => {
-          const putraKey = `${branch.id}-putra`;
-          const putriKey = `${branch.id}-putri`;
-          const putraNames = participants[putraKey] || [null];
-          const putriNames = participants[putriKey] || [null];
+        {branch.type === "rank" &&
+          (() => {
+            const putraKey = `${branch.id}-putra`;
+            const putriKey = `${branch.id}-putri`;
+            const putraNames = participants[putraKey] || [null];
+            const putriNames = participants[putriKey] || [null];
 
-          return (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {/* PUTRA */}
-              <div className="rounded-xl bg-blue-50 p-3">
-                <p className="mb-2 text-xs font-bold text-blue-800">
-                  Putra (Maksimal 3 orang)
-                </p>
+            return (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {/* PUTRA */}
+                <div className="rounded-xl bg-blue-50 p-3">
+                  <p className="mb-2 text-xs font-bold text-blue-800">
+                    Putra (Maksimal 3 orang)
+                  </p>
 
-                <div className="space-y-2">
-                  {putraNames.map((peserta, index) => (
-                    <SearchPeserta
-                      key={`${putraKey}-${index}`}
-                      value={peserta}
-                      onSelect={(item) =>
-                        updateParticipant(putraKey, index, item)
-                      }
-                      onRemove={
-                        putraNames.length > 1
-                          ? () => removeParticipant(putraKey, index)
-                          : undefined
-                      }
-                      placeholder={`Cari Putra ${index + 1}`}
-                    />
-                  ))}
+                  <div className="space-y-2">
+                    {putraNames.map((peserta, index) => (
+                      <SearchPeserta
+                        key={`${putraKey}-${index}`}
+                        value={peserta}
+                        onSelect={(item) =>
+                          updateParticipant(putraKey, index, item)
+                        }
+                        onRemove={
+                          putraNames.length > 1
+                            ? () => removeParticipant(putraKey, index)
+                            : undefined
+                        }
+                        placeholder={`Cari Putra ${index + 1}`}
+                      />
+                    ))}
+                  </div>
+
+                  {putraNames.length < 3 && (
+                    <button
+                      type="button"
+                      onClick={() => addParticipant(putraKey, 3)}
+                      className="mt-3 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100"
+                    >
+                      + Tambah putra ({putraNames.length}/3)
+                    </button>
+                  )}
                 </div>
 
-                {putraNames.length < 3 && (
-                  <button
-                    type="button"
-                    onClick={() => addParticipant(putraKey, 3)}
-                    className="mt-3 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100"
-                  >
-                    + Tambah putra ({putraNames.length}/3)
-                  </button>
-                )}
-              </div>
+                {/* PUTRI */}
+                <div className="rounded-xl bg-pink-50 p-3">
+                  <p className="mb-2 text-xs font-bold text-pink-800">
+                    Putri (Maksimal 3 orang)
+                  </p>
 
-              {/* PUTRI */}
-              <div className="rounded-xl bg-pink-50 p-3">
-                <p className="mb-2 text-xs font-bold text-pink-800">
-                  Putri (Maksimal 3 orang)
-                </p>
+                  <div className="space-y-2">
+                    {putriNames.map((peserta, index) => (
+                      <SearchPeserta
+                        key={`${putriKey}-${index}`}
+                        value={peserta}
+                        onSelect={(item) =>
+                          updateParticipant(putriKey, index, item)
+                        }
+                        onRemove={
+                          putriNames.length > 1
+                            ? () => removeParticipant(putriKey, index)
+                            : undefined
+                        }
+                        placeholder={`Cari Putri ${index + 1}`}
+                      />
+                    ))}
+                  </div>
 
-                <div className="space-y-2">
-                  {putriNames.map((peserta, index) => (
-                    <SearchPeserta
-                      key={`${putriKey}-${index}`}
-                      value={peserta}
-                      onSelect={(item) =>
-                        updateParticipant(putriKey, index, item)
-                      }
-                      onRemove={
-                        putriNames.length > 1
-                          ? () => removeParticipant(putriKey, index)
-                          : undefined
-                      }
-                      placeholder={`Cari Putri ${index + 1}`}
-                    />
-                  ))}
+                  {putriNames.length < 3 && (
+                    <button
+                      type="button"
+                      onClick={() => addParticipant(putriKey, 3)}
+                      className="mt-3 rounded-lg border border-pink-200 bg-white px-3 py-2 text-xs font-bold text-pink-800 hover:bg-pink-100"
+                    >
+                      + Tambah putri ({putriNames.length}/3)
+                    </button>
+                  )}
                 </div>
-
-                {putriNames.length < 3 && (
-                  <button
-                    type="button"
-                    onClick={() => addParticipant(putriKey, 3)}
-                    className="mt-3 rounded-lg border border-pink-200 bg-white px-3 py-2 text-xs font-bold text-pink-800 hover:bg-pink-100"
-                  >
-                    + Tambah putri ({putriNames.length}/3)
-                  </button>
-                )}
               </div>
-            </div>
-          );
-        })()}
+            );
+          })()}
 
         {/* VIDEO MOMENT */}
         {branch.type === "video" && (
@@ -927,8 +929,8 @@ export default function PendaftaranPage() {
   }
 
   /* =========================
-     MAIN UI
-  ========================= */
+      MAIN UI
+    ========================= */
 
   return (
     <main className="min-h-screen bg-[#f4f8f5] pb-32">
@@ -1069,351 +1071,385 @@ export default function PendaftaranPage() {
                 </section>
               ) : (
                 <>
-          {/* STEP 1 */}
-          {step === 1 && (
-            <section className="overflow-hidden rounded-2xl border border-green-100 shadow-sm">
-              <div className="bg-green-700 px-4 py-3 font-extrabold text-white">
-                1. Identitas Desa
-              </div>
+                  {/* STEP 1 */}
+                  {step === 1 && (
+                    <section className="overflow-hidden rounded-2xl border border-green-100 shadow-sm">
+                      <div className="bg-green-700 px-4 py-3 font-extrabold text-white">
+                        1. Identitas Desa
+                      </div>
 
-              <div className="space-y-4 p-4">
-                <p className="text-xs text-slate-500">
-                  Lengkapi identitas desa dan penanggung jawab pendaftaran.
-                </p>
+                      <div className="space-y-4 p-4">
+                        <p className="text-xs text-slate-500">
+                          Lengkapi identitas desa dan penanggung jawab
+                          pendaftaran.
+                        </p>
 
-                <div>
-                  <label className="mb-2 block text-sm font-bold text-slate-700">
-                    Nama Desa <span className="text-red-500">*</span>
-                  </label>
+                        <div>
+                          <label className="mb-2 block text-sm font-bold text-slate-700">
+                            Nama Desa <span className="text-red-500">*</span>
+                          </label>
 
-                  <select
-                    value={form.desa}
-                    onChange={(e) => updateFormField("desa", e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="">Pilih Nama Desa</option>
-                    {listDesa.map((desa) => (
-                      <option key={desa} value={desa}>
-                        {desa}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-bold text-slate-700">
-                    Nama Official / PJ Desa{" "}
-                    <span className="text-red-500">*</span>
-                  </label>
-
-                  <input
-                    value={form.official}
-                    onChange={(e) =>
-                      updateFormField("official", e.target.value)
-                    }
-                    placeholder="Masukkan nama official atau PJ desa"
-                    className={inputClass}
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-bold text-slate-700">
-                    Nomor WhatsApp Official
-                  </label>
-
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={form.phone}
-                    onChange={(e) =>
-                      updateFormField(
-                        "phone",
-                        e.target.value.replace(/\D/g, ""),
-                      )
-                    }
-                    placeholder="Contoh: 08xxxxxxxxxx"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* STEP 2 */}
-          {step === 2 && (
-            <section className="overflow-hidden rounded-2xl border border-green-100 shadow-sm">
-              <div className="bg-green-700 px-4 py-3 font-extrabold text-white">
-                2. Pendaftaran Cabang Festival
-              </div>
-
-              <div className="p-4">
-                <p className="mb-3 text-xs leading-5 text-slate-500">
-                  Cari nama peserta melalui pencarian, lalu pilih nama yang
-                  sesuai. Setiap kolom mewakili satu orang peserta.
-                </p>
-
-                <div className="mb-4 rounded-xl border border-green-200 bg-green-50 p-3 text-xs leading-5 text-green-800">
-                  ℹ️ Kuota pada formulir ini adalah jumlah utusan dari setiap
-                  desa. Total peserta pada tabel panitia merupakan akumulasi
-                  seluruh desa.
-                </div>
-
-                {categories.map((category) => {
-                  const isOpen = openCategory === category.id;
-
-                  const filled = category.branches.reduce((total, branch) => {
-                    if (branch.type === "rank") {
-                      const putraCount = (
-                        participants[`${branch.id}-putra`] || []
-                      ).filter(Boolean).length;
-                      const putriCount = (
-                        participants[`${branch.id}-putri`] || []
-                      ).filter(Boolean).length;
-                      return total + putraCount + putriCount;
-                    }
-
-                    return (
-                      total +
-                      (participants[branch.id] || []).filter(Boolean).length
-                    );
-                  }, 0);
-
-                  const categoryFilled =
-                    filled +
-                    (category.id === "umum"
-                      ? videoMembers.filter(Boolean).length
-                      : 0);
-
-                  return (
-                    <div
-                      key={category.id}
-                      className={`relative mb-3 rounded-xl border border-green-200 ${
-                        isOpen ? "z-20" : "z-0"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setOpenCategory(isOpen ? "" : category.id)
-                        }
-                        className="flex w-full items-center justify-between gap-2 bg-green-50 px-3 py-3 text-left"
-                      >
-                        <span className="text-sm font-extrabold text-green-900">
-                          {category.title}
-                        </span>
-
-                        <span className="flex shrink-0 items-center gap-2">
-                          <span className="rounded-full bg-green-700 px-2 py-1 text-[10px] font-bold text-white">
-                            {categoryFilled} Terisi
-                          </span>
-
-                          {isOpen ? (
-                            <ChevronUp size={18} className="text-green-800" />
-                          ) : (
-                            <ChevronDown size={18} className="text-green-800" />
-                          )}
-                        </span>
-                      </button>
-
-                      {isOpen && (
-                        <div className="relative bg-white px-3 py-1">
-                          {category.branches.map((branch) =>
-                            renderBranch(branch, category),
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {/* STEP 3 */}
-          {step === 3 && (
-            <section className="overflow-hidden rounded-2xl border border-green-100 shadow-sm">
-              <div className="bg-green-700 px-4 py-3 font-extrabold text-white">
-                3. Pernyataan Pendaftaran
-              </div>
-
-              <div className="space-y-4 p-4">
-                {success ? (
-                  <div className="rounded-xl border border-green-200 bg-green-50 p-5 text-center">
-                    <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-green-100 text-green-700">
-                      <Check size={28} />
-                    </div>
-
-                    <h3 className="text-lg font-extrabold text-green-900">
-                      Pendaftaran Berhasil!
-                    </h3>
-
-                    <p className="mt-2 text-sm text-green-700">
-                      Data pendaftaran desa {form.desa} sudah berhasil dikirim.
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    {/* DECLARATION */}
-                    <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
-                      <h3 className="mb-2 font-extrabold text-blue-900">
-                        Konfirmasi Data
-                      </h3>
-
-                      <p className="text-xs leading-5 text-blue-900">
-                        Saya menyatakan bahwa data peserta yang didaftarkan
-                        sudah benar dan sesuai dengan ketentuan lomba FAS 2026.
-                      </p>
-
-                      <label className="mt-4 flex cursor-pointer items-start gap-2 text-xs font-semibold text-slate-700">
-                        <input
-                          type="checkbox"
-                          checked={declaration}
-                          onChange={(e) =>
-                            updateField("declaration", e.target.checked)
-                          }
-                          className="mt-0.5 accent-green-700"
-                        />
-                        Data peserta sudah diperiksa oleh Official/PJ Desa.
-                      </label>
-                    </div>
-
-                    {/* IDENTITY SUMMARY */}
-                    <div className="rounded-xl border border-slate-200 p-4">
-                      <h3 className="mb-3 font-bold text-slate-800">
-                        Ringkasan Identitas
-                      </h3>
-
-                      <div className="space-y-2 text-sm">
-                        <div className="flex justify-between gap-3">
-                          <span className="text-slate-500">Desa</span>
-                          <span className="text-right font-semibold text-slate-800">
-                            {form.desa}
-                          </span>
+                          <select
+                            value={form.desa}
+                            onChange={(e) =>
+                              updateFormField("desa", e.target.value)
+                            }
+                            className={inputClass}
+                          >
+                            <option value="">Pilih Nama Desa</option>
+                            {listDesa.map((desa) => (
+                              <option key={desa} value={desa}>
+                                {desa}
+                              </option>
+                            ))}
+                          </select>
                         </div>
 
-                        <div className="flex justify-between gap-3">
-                          <span className="text-slate-500">Official / PJ</span>
-                          <span className="text-right font-semibold text-slate-800">
-                            {form.official}
-                          </span>
+                        <div>
+                          <label className="mb-2 block text-sm font-bold text-slate-700">
+                            Nama Official / PJ Desa{" "}
+                            <span className="text-red-500">*</span>
+                          </label>
+
+                          <input
+                            value={form.official}
+                            onChange={(e) =>
+                              updateFormField("official", e.target.value)
+                            }
+                            placeholder="Masukkan nama official atau PJ desa"
+                            className={inputClass}
+                          />
                         </div>
 
-                        <div className="flex justify-between gap-3">
-                          <span className="text-slate-500">WhatsApp</span>
-                          <span className="text-right font-semibold text-slate-800">
-                            {form.phone || "-"}
-                          </span>
-                        </div>
+                        <div>
+                          <label className="mb-2 block text-sm font-bold text-slate-700">
+                            Nomor WhatsApp Official
+                          </label>
 
-                        <div className="flex justify-between gap-3 border-t border-slate-100 pt-2">
-                          <span className="text-slate-500">Jumlah peserta</span>
-                          <span className="font-bold text-green-700">
-                            {totalFilled()} orang
-                          </span>
+                          <input
+                            type="tel"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            value={form.phone}
+                            onChange={(e) =>
+                              updateFormField(
+                                "phone",
+                                e.target.value.replace(/\D/g, ""),
+                              )
+                            }
+                            placeholder="Contoh: 08xxxxxxxxxx"
+                            className={inputClass}
+                          />
                         </div>
                       </div>
-                    </div>
+                    </section>
+                  )}
 
-                    {/* PARTICIPANT SUMMARY */}
-                    <div className="rounded-xl border border-slate-200 p-4">
-                      <h3 className="mb-3 flex items-center gap-2 font-bold text-slate-800">
-                        <Users size={17} />
-                        Daftar Peserta
-                      </h3>
+                  {/* STEP 2 */}
+                  {step === 2 && (
+                    <section className="overflow-hidden rounded-2xl border border-green-100 shadow-sm">
+                      <div className="bg-green-700 px-4 py-3 font-extrabold text-white">
+                        2. Pendaftaran Cabang Festival
+                      </div>
 
-                      <div className="space-y-4">
+                      <div className="p-4">
+                        <p className="mb-3 text-xs leading-5 text-slate-500">
+                          Cari nama peserta melalui pencarian, lalu pilih nama
+                          yang sesuai. Setiap kolom mewakili satu orang peserta.
+                        </p>
+
+                        <div className="mb-4 rounded-xl border border-green-200 bg-green-50 p-3 text-xs leading-5 text-green-800">
+                          Kuota pada formulir ini adalah jumlah utusan dari
+                          setiap desa. Total peserta pada tabel panitia
+                          merupakan akumulasi seluruh desa.
+                        </div>
+
                         {categories.map((category) => {
-                          const rows = category.branches.flatMap((branch) => {
-                            if (branch.type === "rank") {
-                              const putra = (
-                                participants[`${branch.id}-putra`] || []
-                              ).filter(
-                                (item): item is Peserta => item !== null,
+                          const isOpen = openCategory === category.id;
+
+                          const filled = category.branches.reduce(
+                            (total, branch) => {
+                              if (branch.type === "rank") {
+                                const putraCount = (
+                                  participants[`${branch.id}-putra`] || []
+                                ).filter(Boolean).length;
+                                const putriCount = (
+                                  participants[`${branch.id}-putri`] || []
+                                ).filter(Boolean).length;
+                                return total + putraCount + putriCount;
+                              }
+
+                              return (
+                                total +
+                                (participants[branch.id] || []).filter(Boolean)
+                                  .length
                               );
-                              const putri = (
-                                participants[`${branch.id}-putri`] || []
-                              ).filter(
-                                (item): item is Peserta => item !== null,
-                              );
+                            },
+                            0,
+                          );
 
-                              return [
-                                ...putra.map((item) => ({
-                                  lomba: `${branch.name} (Putra)`,
-                                  nama: item.nama,
-                                  sumber: item.sumber,
-                                })),
-                                ...putri.map((item) => ({
-                                  lomba: `${branch.name} (Putri)`,
-                                  nama: item.nama,
-                                  sumber: item.sumber,
-                                })),
-                              ];
-                            }
-
-                            const selected = (
-                              participants[branch.id] || []
-                            ).filter((item): item is Peserta => item !== null);
-
-                            return selected.map((item) => ({
-                              lomba: branch.name,
-                              nama: item.nama,
-                              sumber: item.sumber,
-                            }));
-                          });
-
-                          if (category.id === "umum") {
-                            videoMembers
-                              .filter((item): item is Peserta => item !== null)
-                              .forEach((item) => {
-                                rows.push({
-                                  lomba: "Video Moment (Anggota)",
-                                  nama: item.nama,
-                                  sumber: item.sumber,
-                                });
-                              });
-                          }
-
-                          if (!rows.length) return null;
+                          const categoryFilled =
+                            filled +
+                            (category.id === "umum"
+                              ? videoMembers.filter(Boolean).length
+                              : 0);
 
                           return (
-                            <div key={category.id}>
-                              <p className="mb-2 text-xs font-extrabold text-green-800">
-                                {category.title}
-                              </p>
+                            <div
+                              key={category.id}
+                              className={`relative mb-3 rounded-xl border border-green-200 ${
+                                isOpen ? "z-20" : "z-0"
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenCategory(isOpen ? "" : category.id)
+                                }
+                                className="flex w-full items-center justify-between gap-2 bg-green-50 px-3 py-3 text-left"
+                              >
+                                <span className="text-sm font-extrabold text-green-900">
+                                  {category.title}
+                                </span>
 
-                              <div className="space-y-1.5">
-                                {rows.map((row, index) => (
-                                  <div
-                                    key={`${row.lomba}-${index}`}
-                                    className="rounded-lg bg-slate-50 p-2.5 text-xs"
-                                  >
-                                    <div className="flex items-start justify-between gap-3">
-                                      <span className="text-slate-500">
-                                        {row.lomba}
-                                      </span>
+                                <span className="flex shrink-0 items-center gap-2">
+                                  <span className="rounded-full bg-green-700 px-2 py-1 text-[10px] font-bold text-white">
+                                    {categoryFilled} Terisi
+                                  </span>
 
-                                      <span className="text-right font-semibold text-slate-800">
-                                        {row.nama}
-                                      </span>
-                                    </div>
+                                  {isOpen ? (
+                                    <ChevronUp
+                                      size={18}
+                                      className="text-green-800"
+                                    />
+                                  ) : (
+                                    <ChevronDown
+                                      size={18}
+                                      className="text-green-800"
+                                    />
+                                  )}
+                                </span>
+                              </button>
 
-                                    <p className="mt-1 text-right text-[10px] text-slate-400">
-                                      {row.sumber}
-                                    </p>
-                                  </div>
-                                ))}
-                              </div>
+                              {isOpen && (
+                                <div className="relative bg-white px-3 py-1">
+                                  {category.branches.map((branch) =>
+                                    renderBranch(branch, category),
+                                  )}
+                                </div>
+                              )}
                             </div>
                           );
                         })}
                       </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            </section>
-          )}
+                    </section>
+                  )}
+
+                  {/* STEP 3 */}
+                  {step === 3 && (
+                    <section className="overflow-hidden rounded-2xl border border-green-100 shadow-sm">
+                      <div className="bg-green-700 px-4 py-3 font-extrabold text-white">
+                        3. Pernyataan Pendaftaran
+                      </div>
+
+                      <div className="space-y-4 p-4">
+                        {success ? (
+                          <div className="rounded-xl border border-green-200 bg-green-50 p-5 text-center">
+                            <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-green-100 text-green-700">
+                              <Check size={28} />
+                            </div>
+
+                            <h3 className="text-lg font-extrabold text-green-900">
+                              Pendaftaran Berhasil!
+                            </h3>
+
+                            <p className="mt-2 text-sm text-green-700">
+                              Data pendaftaran desa {form.desa} sudah berhasil
+                              dikirim.
+                            </p>
+                          </div>
+                        ) : (
+                          <>
+                            {/* DECLARATION */}
+                            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                              <h3 className="mb-2 font-extrabold text-blue-900">
+                                Konfirmasi Data
+                              </h3>
+
+                              <p className="text-xs leading-5 text-blue-900">
+                                Saya menyatakan bahwa data peserta yang
+                                didaftarkan sudah benar dan sesuai dengan
+                                ketentuan lomba FAS 2026.
+                              </p>
+
+                              <label className="mt-4 flex cursor-pointer items-start gap-2 text-xs font-semibold text-slate-700">
+                                <input
+                                  type="checkbox"
+                                  checked={declaration}
+                                  onChange={(e) =>
+                                    updateField("declaration", e.target.checked)
+                                  }
+                                  className="mt-0.5 accent-green-700"
+                                />
+                                Data peserta sudah diperiksa oleh Official/PJ
+                                Desa.
+                              </label>
+                            </div>
+
+                            {/* IDENTITY SUMMARY */}
+                            <div className="rounded-xl border border-slate-200 p-4">
+                              <h3 className="mb-3 font-bold text-slate-800">
+                                Ringkasan Identitas
+                              </h3>
+
+                              <div className="space-y-2 text-sm">
+                                <div className="flex justify-between gap-3">
+                                  <span className="text-slate-500">Desa</span>
+                                  <span className="text-right font-semibold text-slate-800">
+                                    {form.desa}
+                                  </span>
+                                </div>
+
+                                <div className="flex justify-between gap-3">
+                                  <span className="text-slate-500">
+                                    Official / PJ
+                                  </span>
+                                  <span className="text-right font-semibold text-slate-800">
+                                    {form.official}
+                                  </span>
+                                </div>
+
+                                <div className="flex justify-between gap-3">
+                                  <span className="text-slate-500">
+                                    WhatsApp
+                                  </span>
+                                  <span className="text-right font-semibold text-slate-800">
+                                    {form.phone || "-"}
+                                  </span>
+                                </div>
+
+                                <div className="flex justify-between gap-3 border-t border-slate-100 pt-2">
+                                  <span className="text-slate-500">
+                                    Jumlah peserta
+                                  </span>
+                                  <span className="font-bold text-green-700">
+                                    {totalFilled()} orang
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* PARTICIPANT SUMMARY */}
+                            <div className="rounded-xl border border-slate-200 p-4">
+                              <h3 className="mb-3 flex items-center gap-2 font-bold text-slate-800">
+                                <Users size={17} />
+                                Daftar Peserta
+                              </h3>
+
+                              <div className="space-y-4">
+                                {categories.map((category) => {
+                                  const rows = category.branches.flatMap(
+                                    (branch) => {
+                                      if (branch.type === "rank") {
+                                        const putra = (
+                                          participants[`${branch.id}-putra`] ||
+                                          []
+                                        ).filter(
+                                          (item): item is Peserta =>
+                                            item !== null,
+                                        );
+                                        const putri = (
+                                          participants[`${branch.id}-putri`] ||
+                                          []
+                                        ).filter(
+                                          (item): item is Peserta =>
+                                            item !== null,
+                                        );
+
+                                        return [
+                                          ...putra.map((item) => ({
+                                            lomba: `${branch.name} (Putra)`,
+                                            nama: item.nama,
+                                            sumber: item.sumber,
+                                          })),
+                                          ...putri.map((item) => ({
+                                            lomba: `${branch.name} (Putri)`,
+                                            nama: item.nama,
+                                            sumber: item.sumber,
+                                          })),
+                                        ];
+                                      }
+
+                                      const selected = (
+                                        participants[branch.id] || []
+                                      ).filter(
+                                        (item): item is Peserta =>
+                                          item !== null,
+                                      );
+
+                                      return selected.map((item) => ({
+                                        lomba: branch.name,
+                                        nama: item.nama,
+                                        sumber: item.sumber,
+                                      }));
+                                    },
+                                  );
+
+                                  if (category.id === "umum") {
+                                    videoMembers
+                                      .filter(
+                                        (item): item is Peserta =>
+                                          item !== null,
+                                      )
+                                      .forEach((item) => {
+                                        rows.push({
+                                          lomba: "Video Moment (Anggota)",
+                                          nama: item.nama,
+                                          sumber: item.sumber,
+                                        });
+                                      });
+                                  }
+
+                                  if (!rows.length) return null;
+
+                                  return (
+                                    <div key={category.id}>
+                                      <p className="mb-2 text-xs font-extrabold text-green-800">
+                                        {category.title}
+                                      </p>
+
+                                      <div className="space-y-1.5">
+                                        {rows.map((row, index) => (
+                                          <div
+                                            key={`${row.lomba}-${index}`}
+                                            className="rounded-lg bg-slate-50 p-2.5 text-xs"
+                                          >
+                                            <div className="flex items-start justify-between gap-3">
+                                              <span className="text-slate-500">
+                                                {row.lomba}
+                                              </span>
+
+                                              <span className="text-right font-semibold text-slate-800">
+                                                {row.nama}
+                                              </span>
+                                            </div>
+
+                                            <p className="mt-1 text-right text-[10px] text-slate-400">
+                                              {row.sumber}
+                                            </p>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </section>
+                  )}
                 </>
               )}
             </>
@@ -1489,3 +1525,4 @@ export default function PendaftaranPage() {
     </main>
   );
 }
+  

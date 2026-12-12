@@ -12,23 +12,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ data: [] });
     }
 
-    const [mumi, caberawit] = await Promise.all([
-      searchPeserta(keyword, "mumi"),
-      searchPeserta(keyword, "caberawit"),
-    ]);
+    if (keyword.length > 100) {
+      return NextResponse.json(
+        { message: "Kata pencarian terlalu panjang." },
+        { status: 400 },
+      );
+    }
 
-    const data = [
-      ...mumi.map((item) => ({
-        nama: item.nama,
-        foto: item.foto,
-        sumber: "Mumi",
-      })),
-      ...caberawit.map((item) => ({
-        nama: item.nama,
-        foto: item.foto,
-        sumber: "Caberawit",
-      })),
-    ];
+    const generus = await searchPeserta(keyword);
+
+    const data = generus.map((item) => ({
+      id: item.id,
+      nama: item.nama,
+      foto: item.foto || "",
+      sumber: "Generus",
+    }));
 
     return NextResponse.json({ data });
   } catch (error) {

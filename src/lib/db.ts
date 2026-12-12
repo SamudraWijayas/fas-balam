@@ -5,19 +5,41 @@ export const db = mysql.createPool({
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER || "root",
   password: process.env.DB_PASSWORD || "",
-  database: "ppg",
+  database: "ppgbdl",
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
 });
 
-export async function searchPeserta(
-  keyword: string,
-  sumber: "mumi" | "caberawit",
-) {
-  const table = sumber === "mumi" ? "Mumi" : "Caberawit";
+export type Generus = {
+  id: string;
+  nama: string;
+  foto: string | null;
+};
 
+export async function searchPeserta(keyword: string): Promise<Generus[]> {
   const [rows] = await db.execute(
-    `SELECT nama, foto FROM \`${table}\` WHERE nama LIKE ? LIMIT 20`,
+    `SELECT id, nama, foto
+     FROM Generus
+     WHERE nama LIKE ?
+     LIMIT 20`,
     [`%${keyword}%`],
   );
 
-  return rows as { nama: string; foto: string | null }[];
+  return rows as Generus[];
+}
+
+export async function getGenerusByIds(ids: string[]): Promise<Generus[]> {
+  if (!ids.length) return [];
+
+  const placeholders = ids.map(() => "?").join(", ");
+
+  const [rows] = await db.execute(
+    `SELECT id, nama, foto
+     FROM Generus
+     WHERE id IN (${placeholders})`,
+    ids,
+  );
+
+  return rows as Generus[];
 }
