@@ -111,19 +111,34 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Ambil identitas peserta langsung dari database.
-    const ids = [...new Set(peserta.map((item) => String(item.id).trim()))];
+    // Ambil identitas peserta dan anggota tim langsung dari database.
+    const pesertaIds = peserta.map((item) => String(item.id).trim());
 
-    if (ids.length !== peserta.length) {
+    if (new Set(pesertaIds).size !== peserta.length) {
       return NextResponse.json(
         { message: "Terdapat peserta yang dipilih lebih dari satu kali." },
         { status: 409 },
       );
     }
 
-    const generusList = await getGenerusByIds(ids);
+    const anggotaIds = peserta.flatMap((item) =>
+      Array.isArray(item.anggota)
+        ? item.anggota
+            .filter(
+              (member) =>
+                member &&
+                typeof member === "object" &&
+                (typeof member.id === "string" || typeof member.id === "number") &&
+                Boolean(String(member.id).trim()),
+            )
+            .map((member) => String(member.id).trim())
+        : [],
+    );
 
-    if (generusList.length !== ids.length) {
+    const allIds = [...new Set([...pesertaIds, ...anggotaIds])];
+    const generusList = await getGenerusByIds(allIds);
+
+    if (generusList.length !== allIds.length) {
       return NextResponse.json(
         { message: "Ada peserta yang tidak ditemukan di database Generus." },
         { status: 400 },
